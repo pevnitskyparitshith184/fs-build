@@ -1,4 +1,4 @@
-//go:build !web
+//go:build !web && !fscan_lite
 
 package main
 
@@ -31,8 +31,9 @@ func run() int {
 	// 解析命令行参数
 	var info common.HostInfo
 	if err := common.Flag(&info); err != nil {
-		if err == common.ErrShowHelp {
-			return 0 // 显示帮助是正常退出
+		if err == common.ErrMissingTarget {
+			common.LogError(i18n.GetText("parse_error_target_empty"))
+			return 1
 		}
 		common.LogError(i18n.Tr("param_error", err))
 		return 1

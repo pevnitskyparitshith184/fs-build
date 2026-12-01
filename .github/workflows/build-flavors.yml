@@ -1,0 +1,83 @@
+name: Build flavor matrix
+
+on:
+  push:
+    branches: [main, master, "cursor/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.flavor }}-${{ matrix.goos }}-${{ matrix.goarch }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: [standard, nolocal, lite]
+        goos: [linux, windows]
+        goarch: [amd64, "386"]
+        exclude: []
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Resolve build tags
+        id: tags
+        shell: bash
+        run: |
+          case "${{ matrix.flavor }}" in
+            standard) echo "tags=" >> "$GITHUB_OUTPUT" ;;
+            nolocal)  echo "tags=no_local" >> "$GITHUB_OUTPUT" ;;
+            lite)     echo "tags=fscan_lite" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: Build binary
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "0"
+        run: |
+          ext=""
+          if [ "$GOOS" = "windows" ]; then ext=".exe"; fi
+          out="dist/fscan-${{ matrix.flavor }}_${GOOS}_${GOARCH}${ext}"
+          mkdir -p dist
+          go build -trimpath -tags "${{ steps.tags.outputs.tags }}" \
+            -ldflags "-s -w" \
+            -o "$out" .
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fscan-${{ matrix.flavor }}-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/
+          if-no-files-found: error
+
+  bundle:
+    name: bundle-all-binaries
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: fscan-*
+          merge-multiple: true
+
+      - name: List binaries
+        run: find artifacts -type f -executable -o -name '*.exe' | sort
+
+      - name: Upload combined artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fscan-all-flavors-${{ github.run_id }}
+          path: artifacts/
+          retention-days: 30

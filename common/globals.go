@@ -50,7 +50,7 @@ const (
 	// DefaultScanMode 默认扫描模式
 	DefaultScanMode = "all"
 	// DefaultLanguage 默认语言
-	DefaultLanguage = "zh"
+	DefaultLanguage = "en"
 	// DefaultLogLevel 默认日志级别
 	DefaultLogLevel = "base"
 )

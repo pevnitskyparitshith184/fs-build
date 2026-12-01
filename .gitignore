@@ -100,3 +100,4 @@ cleanup_script_*
 # Compilation objects / 编译对象文件
 *.o
 *.a
+dist/

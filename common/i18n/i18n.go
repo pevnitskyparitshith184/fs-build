@@ -18,7 +18,7 @@ const (
 
 // 默认配置
 const (
-	DefaultLanguage  = LangZH
+	DefaultLanguage  = LangEN
 	FallbackLanguage = LangEN
 )
 
@@ -30,7 +30,7 @@ var (
 )
 
 func init() {
-	bundle = i18n.NewBundle(language.Chinese)
+	bundle = i18n.NewBundle(language.English)
 	bundle.RegisterUnmarshalFunc("yaml", yaml.Unmarshal)
 
 	// 从embed加载翻译文件

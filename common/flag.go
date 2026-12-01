@@ -12,8 +12,8 @@ import (
 	"github.com/shadow1ng/fscan/common/i18n"
 )
 
-// ErrShowHelp 表示用户请求显示帮助（正常退出）
-var ErrShowHelp = errors.New("show help requested")
+// ErrMissingTarget 表示未提供扫描目标（已禁用帮助输出）
+var ErrMissingTarget = errors.New("missing scan target")
 
 // IsLocalMode 由 plugins 包注册，判断 -m 指定的是否全是本地插件
 var IsLocalMode func(mode string) bool
@@ -85,10 +85,8 @@ func Banner() {
 }
 
 // Flag 解析命令行参数并配置扫描选项
-// 返回ErrShowHelp表示用户请求帮助（正常退出），其他error表示参数错误
 func Flag(Info *HostInfo) error {
-	// 预处理语言设置 - 在定义flag之前检查lang参数
-	preProcessLanguage()
+	flag.Usage = func() {}
 
 	fv := flagVars // 使用全局 FlagVars 实例
 
@@ -205,10 +203,6 @@ func Flag(Info *HostInfo) error {
 	// 文件下载插件参数
 	flag.StringVar(&fv.DownloadURL, "download-url", "", i18n.GetText("flag_download_url"))
 	flag.StringVar(&fv.DownloadSavePath, "download-path", "", i18n.GetText("flag_download_path"))
-	flag.StringVar(&fv.Language, "lang", "zh", i18n.GetText("flag_language"))
-
-	// 帮助参数
-	flag.BoolVar(&fv.ShowHelp, "help", false, i18n.GetText("flag_help"))
 	flag.BoolVar(&fv.ListPlugins, "list-plugins", false, i18n.GetText("flag_list_plugins"))
 
 	// 解析命令行参数
@@ -238,13 +232,12 @@ func Flag(Info *HostInfo) error {
 		}
 	})
 
-	// 设置语言
-	i18n.SetLanguage(fv.Language)
+	// English-only output for this distribution
+	fv.Language = DefaultLanguage
+	i18n.SetLanguage(DefaultLanguage)
 
-	// 如果显示帮助或者没有提供目标，显示帮助信息并退出
-	if fv.ShowHelp || shouldShowHelp(Info, fv) {
-		flag.Usage()
-		return ErrShowHelp
+	if err := requireScanTarget(Info, fv); err != nil {
+		return err
 	}
 
 	return nil
@@ -320,61 +313,24 @@ func splitMultiValueFlag(arg string, names map[string]struct{}) (string, string,
 	return "", "", false
 }
 
-// preProcessLanguage 预处理语言参数，在定义flag之前设置语言
-func preProcessLanguage() {
-	// 遍历命令行参数查找-lang参数
-	for i, arg := range os.Args {
-		if arg == "-lang" && i+1 < len(os.Args) {
-			lang := os.Args[i+1]
-			if lang == "en" || lang == "zh" {
-				flagVars.Language = lang
-				i18n.SetLanguage(lang)
-				return
-			}
-		} else if strings.HasPrefix(arg, "-lang=") {
-			lang := strings.TrimPrefix(arg, "-lang=")
-			if lang == "en" || lang == "zh" {
-				flagVars.Language = lang
-				i18n.SetLanguage(lang)
-				return
-			}
-		}
-	}
-
-	// 检查环境变量
-	envLang := os.Getenv("FS_LANG")
-	if envLang == "en" || envLang == "zh" {
-		flagVars.Language = envLang
-		i18n.SetLanguage(envLang)
-	}
-}
-
-// shouldShowHelp 检查是否应该显示帮助信息
-func shouldShowHelp(Info *HostInfo, fv *FlagVars) bool {
+// requireScanTarget ensures a scan target was provided (help output is disabled).
+func requireScanTarget(Info *HostInfo, fv *FlagVars) error {
 	if fv.ListPlugins {
-		return false
+		return nil
 	}
-
-	// Web模式不需要目标参数
 	if WebMode {
-		return false
+		return nil
 	}
-
-	// 检查是否提供了扫描目标
-	hasTarget := Info.Host != "" || fv.TargetURL != "" || fv.HostsFile != "" || fv.URLsFile != ""
-
-	// 本地模式不需要目标主机
+	if Info.Host != "" || fv.TargetURL != "" || fv.HostsFile != "" || fv.URLsFile != "" {
+		return nil
+	}
 	if fv.LocalPlugin != "" {
-		return false
+		return nil
 	}
-
-	// -m 指定的全是本地插件时也不需要目标
 	if IsLocalMode != nil && IsLocalMode(fv.ScanMode) {
-		return false
+		return nil
 	}
-
-	// 如果没有提供任何扫描目标，则显示帮助
-	return !hasTarget
+	return ErrMissingTarget
 }
 
 // checkParameterConflicts 检查参数冲突和兼容性

@@ -1,4 +1,4 @@
-//go:build !web
+//go:build !web && !fscan_lite
 
 package main
 
