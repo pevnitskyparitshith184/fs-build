@@ -53,6 +53,22 @@ jobs:
             -ldflags "-s -w" \
             -o "$out" .
 
+      - name: Install UPX
+        uses: crazy-max/ghaction-upx@v3
+        with:
+          install-only: true
+
+      - name: Compress binary
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          ext=""
+          if [ "$GOOS" = "windows" ]; then ext=".exe"; fi
+          out="dist/fscan-${{ matrix.flavor }}_${GOOS}_${GOARCH}${ext}"
+          # Match .github/conf/.goreleaser.yml (compress level 6, linux/windows only)
+          upx -6 "$out"
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
