@@ -16,29 +16,49 @@ permissions:
 
 jobs:
   build-armv5:
+    name: release-lite-armv5
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: [lite]
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install cross toolchain and QEMU
+      - name: Install toolchain, QEMU, UPX
         run: |
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
-            gcc-arm-linux-gnueabi qemu-user-static
+            gcc-arm-linux-gnueabi binutils-arm-linux-gnueabi qemu-user-static
 
-      - name: Build linux-armv5 binary
+      - name: Install UPX
+        uses: crazy-max/ghaction-upx@v3
+        with:
+          install-only: true
+
+      - name: Build static + UPX release (lite)
         working-directory: fscan-c
-        run: make linux-armv5
+        run: make release-lite-armv5
+
+      - name: Assert static link (file + readelf)
+        working-directory: fscan-c
+        run: |
+          BIN=dist/release/fscan-lite-c_linux_armv5
+          file "$BIN" | grep -q 'statically linked'
+          ! arm-linux-gnueabi-readelf -d "$BIN" 2>/dev/null | grep -q NEEDED
 
       - name: Smoke test under QEMU
         working-directory: fscan-c
         run: |
           QEMU=$(command -v qemu-arm-static || command -v qemu-arm)
-          "$QEMU" ./dist/fscan-standard-c_linux_armv5 2>&1 | grep -q "Target input is empty"
-          test "$("$QEMU" ./dist/fscan-standard-c_linux_armv5; echo $?)" = "1"
+          BIN=dist/release/fscan-lite-c_linux_armv5
+          "$QEMU" "$BIN" 2>&1 | grep -q "Target input is empty"
+          set +e
+          "$QEMU" "$BIN" >/dev/null 2>&1
+          test $? -eq 1
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: fscan-standard-c-linux-armv5
-          path: fscan-c/dist/fscan-standard-c_linux_armv5
+          name: fscan-lite-c-linux-armv5
+          path: fscan-c/dist/release/fscan-lite-c_linux_armv5

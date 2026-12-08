@@ -10,7 +10,11 @@ void fscan_print_banner(void) {
     printf(" / /_\\/____/ __|/ __| '__/ _` |/ __| |/ /\n");
     printf("/ /_\\\\_____\\__ \\ (__| | | (_| | (__|   <\n");
     printf("\\____/     |___/\\___|_|  \\__,_|\\___|_|\\_\\\n");
-    printf("              fscan-standard-c %s (fs-build %s)\n\n", FSCAN_VERSION, FSCAN_GO_VERSION);
+#ifndef FSCAN_FLAVOR_NAME
+#define FSCAN_FLAVOR_NAME "lite"
+#endif
+    printf("              fscan-%s-c %s (fs-build %s)\n\n", FSCAN_FLAVOR_NAME, FSCAN_VERSION,
+           FSCAN_GO_VERSION);
 }
 
 void fscan_output_init(fscan_output_t *o, const fscan_config_t *cfg) {

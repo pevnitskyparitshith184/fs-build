@@ -1,51 +1,59 @@
-# fscan-standard-c
+# fscan-c (pure C, linux/armv5)
 
-Pure C network scanner for **linux/armv5** systems where Go `fscan-standard` fails (`epollwait` / `netpoll failed`). Uses **`poll(2)`** for TCP connects and **pthread** workers — no Go runtime, no epoll.
+Go fscan binaries fail on some **ARMv5** kernels (`epollwait` / `netpoll failed`). **fscan-c** uses **`poll(2)`** and **pthreads** only — no Go runtime, no epoll.
 
-**Phase 1 MVP:** TCP connect scan + optional ICMP alive check; flags `-h`, `-p`, `-t`, `-time`, `-o`, `-silent`, `-np`, `-ao`, `-no`.
+## Flavors (phased)
 
-See Project docs: `docs/fscan-c-port-scope.md` (in the fs-build Grok Build store).
+| Phase | Binary | Go parity |
+|-------|--------|-----------|
+| **A (now)** | `fscan-lite-c_linux_armv5` | **fscan-lite** — alive + TCP port scan |
+| **B** | `fscan-nolocal-c_linux_armv5` | **fscan-nolocal** — + remote service/web/UDP plugins |
+| **C** | `fscan-c_linux_armv5` → `fscan-standard-c_linux_armv5` | **fscan-standard** remote surface |
 
-## Build
+Scope: Grok Build store `docs/fscan-c-port-scope.md`.
+
+## Release build (static + UPX)
+
+Release artifacts are **fully static** (`-static`) and **UPX-packed** (`upx -6`, fallback `upx --best`), matching Go release practice.
 
 ```bash
-# Native (dev / smoke test)
-make
+sudo apt install gcc-arm-linux-gnueabi upx-ucl binutils-arm-linux-gnueabi qemu-user-static
+cd fscan-c
+make release-lite-armv5
+# → dist/release/fscan-lite-c_linux_armv5
+```
+
+Verification (also run by `make release-lite-armv5`):
+
+```bash
+file dist/release/fscan-lite-c_linux_armv5    # expects "statically linked"
+arm-linux-gnueabi-readelf -d dist/release/fscan-lite-c_linux_armv5 | grep NEEDED || true  # expect empty
+```
+
+## Dev build (host)
+
+```bash
+make                    # ./fscan-lite-c (dynamic libc OK on host)
 make test-local
-
-# ARMv5 cross-build (Debian/Ubuntu)
-sudo apt install gcc-arm-linux-gnueabi
-make linux-armv5
-file dist/fscan-standard-c_linux_armv5
-
-# Optional UPX (not required; no AV-stealth claims)
-make upx-armv5
 ```
 
-### QEMU smoke (optional)
+## QEMU smoke
 
 ```bash
-sudo apt install qemu-user-static
-qemu-arm ./dist/fscan-standard-c_linux_armv5 -silent -h 127.0.0.1 -p 1 -np -time 1 -t 2
+qemu-arm-static ./dist/release/fscan-lite-c_linux_armv5 2>&1 | grep 'Target input is empty'
+qemu-arm-static ./dist/release/fscan-lite-c_linux_armv5; test $? -eq 1
 ```
 
-## Examples
+## CLI (lite, Phase A)
+
+`-h`, `-p`, `-t`, `-time`, `-o`, `-silent`, `-np`, `-ao`, `-no` — same semantics as Go lite for network scan.
 
 ```bash
-./fscan-standard-c -h 192.168.1.0/24
-./fscan-standard-c -h 192.168.1.1 -p 22,80,443 -np -silent
-./fscan-standard-c -h 10.0.0.0/24 -ao
+./fscan-lite-c -h 192.168.1.0/24
+./fscan-lite-c -h 192.168.1.1 -p 22,80,443 -np -silent
 ```
 
-## Defaults
+## Gaps
 
-| Flag | Default |
-|------|---------|
-| `-p` | Same **MainPorts** list as Go `common/config/constants.go` |
-| `-t` | 600 (lower on embedded if needed) |
-| `-time` | 3 seconds |
-| `-o` | `result.txt` |
-
-## Gap vs fscan-standard (Go)
-
-No plugins, brute, web/POC, UDP, service fingerprinting, or `-list-plugins`. Roadmap in scope doc (phases 2–4).
+- **nolocal:** all service/web/UDP plugins, `-m`, `-list-plugins`, brute, web `-u`, POC, proxies.
+- **standard:** nolocal plus eventual full remote parity; **local** plugins stay Go-only by design.
