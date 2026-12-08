@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    name: ${{ matrix.flavor }}-${{ matrix.goos }}-${{ matrix.goarch }}
+    name: ${{ matrix.flavor }}-${{ matrix.goos }}-${{ matrix.arch_label || matrix.goarch }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -19,7 +19,11 @@ jobs:
         flavor: [standard, nolocal, lite]
         goos: [linux, windows]
         goarch: [amd64, "386"]
-        exclude: []
+        include:
+          - goos: linux
+            goarch: arm
+            goarm: "5"
+            arch_label: armv5
     steps:
       - uses: actions/checkout@v4
 
@@ -43,11 +47,14 @@ jobs:
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
+          GOARM: ${{ matrix.goarm }}
           CGO_ENABLED: "0"
         run: |
           ext=""
           if [ "$GOOS" = "windows" ]; then ext=".exe"; fi
-          out="dist/fscan-${{ matrix.flavor }}_${GOOS}_${GOARCH}${ext}"
+          arch="${{ matrix.arch_label }}"
+          if [ -z "$arch" ]; then arch="$GOARCH"; fi
+          out="dist/fscan-${{ matrix.flavor }}_${GOOS}_${arch}${ext}"
           mkdir -p dist
           go build -trimpath -tags "${{ steps.tags.outputs.tags }}" \
             -ldflags "-s -w" \
@@ -65,14 +72,19 @@ jobs:
         run: |
           ext=""
           if [ "$GOOS" = "windows" ]; then ext=".exe"; fi
-          out="dist/fscan-${{ matrix.flavor }}_${GOOS}_${GOARCH}${ext}"
+          arch="${{ matrix.arch_label }}"
+          if [ -z "$arch" ]; then arch="$GOARCH"; fi
+          out="dist/fscan-${{ matrix.flavor }}_${GOOS}_${arch}${ext}"
           # Match .github/conf/.goreleaser.yml (compress level 6, linux/windows only)
-          upx -6 "$out"
+          if ! upx -6 "$out"; then
+            echo "UPX -6 failed, retrying with --best"
+            upx --best "$out"
+          fi
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: fscan-${{ matrix.flavor }}-${{ matrix.goos }}-${{ matrix.goarch }}
+          name: fscan-${{ matrix.flavor }}-${{ matrix.goos }}-${{ matrix.arch_label || matrix.goarch }}
           path: dist/
           if-no-files-found: error
 
