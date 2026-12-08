@@ -18,6 +18,7 @@ int fscan_parse_args(int argc, char **argv, fscan_config_t *cfg) {
     cfg->threads = 600;
     cfg->timeout_sec = 3;
     cfg->output_path = dup_string("result.txt");
+    cfg->scan_mode = dup_string("all");
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -56,6 +57,14 @@ int fscan_parse_args(int argc, char **argv, fscan_config_t *cfg) {
             cfg->alive_only = true;
         } else if (strcmp(a, "-no") == 0) {
             cfg->no_save = true;
+        } else if (strcmp(a, "-m") == 0) {
+            if (i + 1 >= argc) {
+                return -1;
+            }
+            free(cfg->scan_mode);
+            cfg->scan_mode = dup_string(argv[++i]);
+        } else if (strcmp(a, "-list-plugins") == 0) {
+            cfg->list_plugins = true;
         } else if (a[0] == '-') {
             return -2;
         }
@@ -76,5 +85,6 @@ void fscan_config_free(fscan_config_t *cfg) {
     free(cfg->output_path);
     free(cfg->host_arg);
     free(cfg->ports_spec);
+    free(cfg->scan_mode);
     memset(cfg, 0, sizeof(*cfg));
 }

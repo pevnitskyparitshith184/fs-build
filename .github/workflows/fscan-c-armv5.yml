@@ -9,19 +9,16 @@ on:
   pull_request:
     paths:
       - "fscan-c/**"
+      - ".github/workflows/fscan-c-armv5.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  build-armv5:
-    name: release-lite-armv5
+  release-trio-armv5:
+    name: release-armv5-all
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        flavor: [lite]
     steps:
       - uses: actions/checkout@v4
 
@@ -41,29 +38,28 @@ jobs:
         with:
           install-only: true
 
-      - name: Build static + UPX release (lite)
+      - name: Build all flavors (static + UPX + 10MiB cap)
         working-directory: fscan-c
-        run: make release-lite-armv5
+        run: make release-armv5-all
 
-      - name: Assert static link (file + readelf)
+      - name: Smoke test lite binary (binfmt)
         working-directory: fscan-c
         run: |
           BIN=dist/release/fscan-lite-c_linux_armv5
-          file "$BIN" | grep -q 'statically linked'
-          ! arm-linux-gnueabi-readelf -d "$BIN" 2>/dev/null | grep -q NEEDED
-
-      - name: Smoke test under QEMU
-        working-directory: fscan-c
-        run: |
-          QEMU=$(command -v qemu-arm-static || command -v qemu-arm)
-          BIN=dist/release/fscan-lite-c_linux_armv5
-          "$QEMU" "$BIN" 2>&1 | grep -q "Target input is empty"
+          chmod +x "$BIN"
+          "$BIN" 2>&1 | grep -q "Target input is empty"
           set +e
-          "$QEMU" "$BIN" >/dev/null 2>&1
-          test $? -eq 1
+          "$BIN" >/dev/null 2>&1
+          ec=$?
+          set -e
+          test "$ec" -eq 1
 
-      - name: Upload artifact
+      - name: Upload release artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: fscan-lite-c-linux-armv5
-          path: fscan-c/dist/release/fscan-lite-c_linux_armv5
+          name: fscan-c-armv5-release-trio
+          path: |
+            fscan-c/dist/release/fscan-lite-c_linux_armv5
+            fscan-c/dist/release/fscan-nolocal-c_linux_armv5
+            fscan-c/dist/release/fscan-standard-c_linux_armv5
+            fscan-c/dist/release/checksums.txt

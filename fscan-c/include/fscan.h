@@ -24,8 +24,11 @@ typedef struct {
     char *output_path;
     char *host_arg;
     char *ports_spec;
+    char *scan_mode;
 
     bool silent;
+    bool list_plugins;
+    bool plugins_enabled;
     bool no_ping;
     bool alive_only;
     bool no_save;
@@ -60,8 +63,12 @@ void fscan_log_error(fscan_output_t *o, const char *fmt, ...)
     __attribute__((format(printf, 2, 3)));
 void fscan_report_port(fscan_output_t *o, const char *ip_str, uint16_t port);
 void fscan_report_alive(fscan_output_t *o, const char *ip_str, const char *proto);
+void fscan_report_service(fscan_output_t *o, const char *target, const char *service, const char *banner);
 
 int fscan_run_scan(const fscan_config_t *cfg, fscan_output_t *out);
+
+int fscan_tcp_dialog(const char *ip_str, uint16_t port, int timeout_ms, const void *sendbuf, size_t sendlen,
+                     char *recvbuf, size_t recvlen);
 
 void fscan_u32_to_str(uint32_t host, char *buf, size_t len);
 

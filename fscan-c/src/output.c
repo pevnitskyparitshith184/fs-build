@@ -70,6 +70,17 @@ void fscan_report_alive(fscan_output_t *o, const char *ip_str, const char *proto
     fscan_log_info(o, "%s alive (protocol: %s)", ip_str, proto);
 }
 
+void fscan_report_service(fscan_output_t *o, const char *target, const char *service, const char *banner) {
+    fscan_log_info(o, "Service identified: %s, Banner: %s", service, banner && banner[0] ? banner : "-");
+
+    pthread_mutex_lock(&o->mu);
+    if (o->out_file) {
+        fprintf(o->out_file, "%s [%s] %s\n", target, service, banner && banner[0] ? banner : "");
+        fflush(o->out_file);
+    }
+    pthread_mutex_unlock(&o->mu);
+}
+
 void fscan_report_port(fscan_output_t *o, const char *ip_str, uint16_t port) {
     char addr[64];
     snprintf(addr, sizeof(addr), "%s:%u", ip_str, port);

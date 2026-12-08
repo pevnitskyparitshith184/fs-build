@@ -1,4 +1,5 @@
 #include "fscan.h"
+#include "plugins.h"
 
 #include <arpa/inet.h>
 #include <stdatomic.h>
@@ -17,7 +18,29 @@ typedef struct {
     scan_task_t *tasks;
     size_t task_count;
     atomic_size_t next;
+    fscan_open_port_t *opens;
+    size_t open_count;
+    size_t open_cap;
+    pthread_mutex_t open_mu;
 } scan_ctx_t;
+
+static void record_open(scan_ctx_t *ctx, const char *ip, uint16_t port) {
+    pthread_mutex_lock(&ctx->open_mu);
+    if (ctx->open_count >= ctx->open_cap) {
+        size_t ncap = ctx->open_cap ? ctx->open_cap * 2 : 128;
+        fscan_open_port_t *n = realloc(ctx->opens, ncap * sizeof(*n));
+        if (!n) {
+            pthread_mutex_unlock(&ctx->open_mu);
+            return;
+        }
+        ctx->opens = n;
+        ctx->open_cap = ncap;
+    }
+    snprintf(ctx->opens[ctx->open_count].ip, sizeof(ctx->opens[ctx->open_count].ip), "%s", ip);
+    ctx->opens[ctx->open_count].port = port;
+    ctx->open_count++;
+    pthread_mutex_unlock(&ctx->open_mu);
+}
 
 typedef struct {
     scan_ctx_t *ctx;
@@ -45,7 +68,8 @@ static void filter_alive(const fscan_config_t *cfg, fscan_output_t *out, bool *a
         char proto[16] = "icmp";
         if (fscan_icmp_alive(cfg->hosts[i], timeout_ms, proto, sizeof(proto))) {
             alive[i] = true;
-            if (cfg->alive_only) {
+            if (cfg->alive_only ||
+                (cfg->scan_mode && strcmp(cfg->scan_mode, "icmp") == 0)) {
                 fscan_report_alive(out, ip, proto);
             }
         } else {
@@ -72,6 +96,7 @@ static void *worker_thread(void *arg) {
         fscan_u32_to_str(ctx->cfg->hosts[t.host], ip, sizeof(ip));
         if (fscan_tcp_open(ip, t.port, timeout_ms) == 1) {
             fscan_report_port(ctx->out, ip, t.port);
+            record_open(ctx, ip, t.port);
         }
     }
     return NULL;
@@ -88,7 +113,7 @@ int fscan_run_scan(const fscan_config_t *cfg, fscan_output_t *out) {
     }
     filter_alive(cfg, out, alive);
 
-    if (cfg->alive_only) {
+    if (cfg->alive_only || strcmp(cfg->scan_mode, "icmp") == 0) {
         free(alive);
         return 0;
     }
@@ -131,7 +156,11 @@ int fscan_run_scan(const fscan_config_t *cfg, fscan_output_t *out) {
         .tasks = tasks,
         .task_count = task_count,
         .next = 0,
+        .opens = NULL,
+        .open_count = 0,
+        .open_cap = 0,
     };
+    pthread_mutex_init(&ctx.open_mu, NULL);
 
     int nworkers = cfg->threads;
     if ((size_t)nworkers > task_count) {
@@ -163,6 +192,12 @@ int fscan_run_scan(const fscan_config_t *cfg, fscan_output_t *out) {
         pthread_join(threads[i], NULL);
     }
 
+    if (cfg->plugins_enabled && ctx.open_count > 0 && strcmp(cfg->scan_mode, "icmp") != 0) {
+        fscan_plugins_after_scan(cfg, out, ctx.opens, ctx.open_count);
+    }
+
+    pthread_mutex_destroy(&ctx.open_mu);
+    free(ctx.opens);
     free(tasks);
     free(alive);
     free(threads);

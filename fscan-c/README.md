@@ -1,59 +1,47 @@
 # fscan-c (pure C, linux/armv5)
 
-Go fscan binaries fail on some **ARMv5** kernels (`epollwait` / `netpoll failed`). **fscan-c** uses **`poll(2)`** and **pthreads** only — no Go runtime, no epoll.
+Go fscan fails on some **ARMv5** kernels (`epollwait` / `netpoll failed`). **fscan-c** uses **`poll(2)`** and **pthreads** — no Go runtime.
 
-## Flavors (phased)
+## Release trio (static + UPX, ≤ 10 MiB each)
 
-| Phase | Binary | Go parity |
-|-------|--------|-----------|
-| **A (now)** | `fscan-lite-c_linux_armv5` | **fscan-lite** — alive + TCP port scan |
-| **B** | `fscan-nolocal-c_linux_armv5` | **fscan-nolocal** — + remote service/web/UDP plugins |
-| **C** | `fscan-c_linux_armv5` → `fscan-standard-c_linux_armv5` | **fscan-standard** remote surface |
+| Flavor | Binary | Go parity (intent) |
+|--------|--------|-------------------|
+| **lite** | `fscan-lite-c_linux_armv5` | Alive + TCP port scan |
+| **nolocal** | `fscan-nolocal-c_linux_armv5` | + 20 core remote plugins (`-m`, `-list-plugins`) |
+| **standard** | `fscan-standard-c_linux_armv5` | + full remote plugin registry (~40; tier-2 banner probes) |
+
+```bash
+sudo apt install gcc-arm-linux-gnueabi binutils-arm-linux-gnueabi upx-ucl
+cd fscan-c
+make release-armv5-all   # → dist/release/* + checksums.txt
+```
+
+**Verification (enforced by Makefile):**
+
+- `file` → `statically linked`
+- `arm-linux-gnueabi-readelf -d` → no `NEEDED`
+- UPX: `upx -6` with fallback `upx --best`
+- Size: each UPX artifact ≤ **10,485,760** bytes
+
+### Reference UPX sizes (build host sample)
+
+| Artifact | UPX bytes |
+|----------|-----------|
+| `fscan-lite-c_linux_armv5` | ~301,540 |
+| `fscan-nolocal-c_linux_armv5` | ~303,684 |
+| `fscan-standard-c_linux_armv5` | ~303,684 |
+
+GitHub release (manual): workflow **fscan-c GitHub release (armv5 C trio)** → tag default `v2.2.2_c_upx_armv5`.
+
+## Remaining gaps vs Go
+
+| Area | lite-c | nolocal-c | standard-c |
+|------|--------|-----------|------------|
+| TCP port scan | yes | yes | yes |
+| Plugin probes | no | 20 TCP plugins | +20 tier-2 (mostly generic banner) |
+| UDP plugins | — | listed, not executed | listed, not executed |
+| Brute / POC / webpoc logic | — | no | stub registry only |
+| JSON/CSV output | — | no | no |
+| Local plugins | — | — | **Go-only** (by design) |
 
 Scope: Grok Build store `docs/fscan-c-port-scope.md`.
-
-## Release build (static + UPX)
-
-Release artifacts are **fully static** (`-static`) and **UPX-packed** (`upx -6`, fallback `upx --best`), matching Go release practice.
-
-```bash
-sudo apt install gcc-arm-linux-gnueabi upx-ucl binutils-arm-linux-gnueabi qemu-user-static
-cd fscan-c
-make release-lite-armv5
-# → dist/release/fscan-lite-c_linux_armv5
-```
-
-Verification (also run by `make release-lite-armv5`):
-
-```bash
-file dist/release/fscan-lite-c_linux_armv5    # expects "statically linked"
-arm-linux-gnueabi-readelf -d dist/release/fscan-lite-c_linux_armv5 | grep NEEDED || true  # expect empty
-```
-
-## Dev build (host)
-
-```bash
-make                    # ./fscan-lite-c (dynamic libc OK on host)
-make test-local
-```
-
-## QEMU smoke
-
-```bash
-qemu-arm-static ./dist/release/fscan-lite-c_linux_armv5 2>&1 | grep 'Target input is empty'
-qemu-arm-static ./dist/release/fscan-lite-c_linux_armv5; test $? -eq 1
-```
-
-## CLI (lite, Phase A)
-
-`-h`, `-p`, `-t`, `-time`, `-o`, `-silent`, `-np`, `-ao`, `-no` — same semantics as Go lite for network scan.
-
-```bash
-./fscan-lite-c -h 192.168.1.0/24
-./fscan-lite-c -h 192.168.1.1 -p 22,80,443 -np -silent
-```
-
-## Gaps
-
-- **nolocal:** all service/web/UDP plugins, `-m`, `-list-plugins`, brute, web `-u`, POC, proxies.
-- **standard:** nolocal plus eventual full remote parity; **local** plugins stay Go-only by design.
